@@ -11,6 +11,8 @@ core/checks.py          check types (extensible registry)
 core/ssh_client.py      Paramiko wrapper (keys, known_hosts, RejectPolicy)
 core/ssh_tunnel.py      SSH port-forwarding to the database
 core/db_client.py       PyMySQL wrapper (read-only session)
+core/results_store.py   optional results database (run history)
+core/notifier.py        optional ntfy notifications
 config/projects/*.yaml  one file per project
 ```
 
@@ -32,7 +34,8 @@ with real values, they are never pushed to the repo.
 To use the plain `python main.py ...` form, activate the virtualenv first in that shell
 (`source .venv/bin/activate`, then `python main.py ...`; `deactivate` when done).
 
-Options: `--only ssh_disk_usage` (check type or name, repeatable), `--format json`, `--config-dir`, `--env-file`.
+Options: `--only ssh_disk_usage` (check type or name, repeatable), `--format json`, `--config-dir`, `--env-file`,
+`--no-save-results`, `--no-notify`.
 Logging goes to stderr (never mixed with the report on stdout/`--format json`): warnings and tracebacks by default,
 `-v/--verbose` adds executed commands and timings, `--log-file PATH` also writes to a file.
 Exit codes: `0` all OK/WARN, `1` at least one FAIL, `2` configuration error (e.g. missing variable).
@@ -142,6 +145,28 @@ FROM inspection_runs r
 JOIN inspection_results res ON res.run_id = r.id
 ORDER BY r.started_at DESC, res.id;
 ```
+
+## Notifications (ntfy)
+At the end of a run a summary can be sent to [ntfy](https://ntfy.sh): title `project / environment: STATUS`, the
+OK/WARN/FAIL counts and one line per non-OK check. Priority and tag follow the overall status (FAIL = high).
+It is opt-in per project, in `config/projects/<project>.yaml`:
+```yaml
+notifications:
+  ntfy:
+    enabled: true
+    topic: ${MY_PROJECT_NTFY_TOPIC}
+    min_status: WARN     # send when the run is at least: OK (always) | WARN | FAIL
+```
+An environment can override any of these keys with its own `notifications.ntfy` block (e.g. `min_status: FAIL`
+only for staging). Server and token come from `.env` (`NTFY_URL`, default `https://ntfy.sh`, and `NTFY_TOKEN`,
+optional, for protected topics or a self-hosted server), and can also be set per project with `server` / `token`.
+
+Use **one topic per project** and subscribe to it from the ntfy app (web, Android, iOS): the topic is created on the
+first message, nothing to register. On `ntfy.sh` topics are public, anyone who knows the name can read them, so
+use a hard-to-guess suffix (e.g. `my_project-sysinsp-<16 random chars>`) and keep it in `.env`.
+
+Pass `--no-notify` to skip it for a single run. Like the results database, a failure to send never changes the exit
+code: a `Warning: could not send notification: ...` line is printed to stderr (so it ends up in the cron log).
 
 ## Available checks
 | type | main parameters |

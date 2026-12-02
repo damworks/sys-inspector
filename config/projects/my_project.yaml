@@ -28,8 +28,22 @@ checks:
     warn_total_mb: 2048
     fail_total_mb: 10240
 
+# Notifications (optional): remove the section or set enabled: false to disable.
+# One ntfy topic per project: subscribe to it in the ntfy app (web/Android/iOS).
+notifications:
+  ntfy:
+    enabled: false
+    topic: ${MY_PROJECT_NTFY_TOPIC:-}
+    min_status: WARN          # send when the run is at least: OK (always) | WARN | FAIL
+    # server: https://ntfy.sh # default: NTFY_URL from .env, then https://ntfy.sh
+    # token: ...              # default: NTFY_TOKEN from .env (access token, self-hosted/protected topics)
+
 environments:
   staging:
+    # Per-environment override of the project-level notifications (keys merged per channel)
+    # notifications:
+    #   ntfy:
+    #     min_status: FAIL
     ssh:
       host: ${STAGING_SSH_HOST}
       port: ${STAGING_SSH_PORT:-22}

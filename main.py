@@ -13,6 +13,7 @@ from pathlib import Path
 from core.checks import FAIL, OK, REGISTRY, WARN
 from core.config import ConfigError
 from core.engine import Engine
+from core.notifier import NotifyError
 from core.results_store import ResultsStore, ResultsStoreError
 
 ICONS = {OK: "✔", WARN: "⚠", FAIL: "✘"}
@@ -29,6 +30,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--env-file", type=Path, help=".env file (default: ./.env)")
     p.add_argument("--no-save-results", action="store_true",
                    help="do not persist results to the results database, even if RESULTS_DB_HOST is set")
+    p.add_argument("--no-notify", action="store_true",
+                   help="do not send notifications (ntfy), even if enabled in the project configuration")
     p.add_argument("-v", "--verbose", action="store_true", help="log executed commands and timings (stderr)")
     p.add_argument("--log-file", type=Path, help="also write logs to this file")
     return p.parse_args(argv)
@@ -84,6 +87,12 @@ def main(argv=None) -> int:
                 print(f"Results saved to results DB (run #{run_id})", file=sys.stderr)
             except ResultsStoreError as exc:
                 print(f"Warning: could not save results: {exc}", file=sys.stderr)
+    if engine.notifier and not args.no_notify:
+        try:
+            if engine.notifier.send(args.project, args.env, results):
+                print(f"Notification sent to ntfy topic '{engine.notifier.topic}'", file=sys.stderr)
+        except NotifyError as exc:
+            print(f"Warning: could not send notification: {exc}", file=sys.stderr)
     return 1 if any(r.status == FAIL for r in results) else 0
 
 

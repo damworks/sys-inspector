@@ -36,7 +36,11 @@ else
 fi
 
 rc=0
+first=1
 for env in $ENVS; do
+  # Pause between environments (same SSH host) to avoid server connection rate limits
+  [ "$first" -eq 1 ] || sleep 10
+  first=0
   echo "=== $(date '+%F %T') $PROJECT $env ===" >> "$LOGFILE"
   .venv/bin/python main.py --project "$PROJECT" --env "$env" >> "$LOGFILE" 2>&1 || rc=$?
 done

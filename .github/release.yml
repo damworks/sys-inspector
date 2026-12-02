@@ -1,0 +1,18 @@
+# Categories for GitHub's auto-generated release notes ("Generate release notes" button),
+# based on the labels of the pull requests merged since the previous tag.
+changelog:
+  exclude:
+    labels:
+      - release          # the develop -> master pull request
+      - ignore-for-release
+  categories:
+    - title: Breaking changes
+      labels: [breaking-change]
+    - title: Features
+      labels: [enhancement]
+    - title: Bug fixes
+      labels: [bug]
+    - title: Documentation
+      labels: [documentation]
+    - title: Other
+      labels: ["*"]

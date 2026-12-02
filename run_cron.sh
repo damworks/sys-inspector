@@ -11,6 +11,8 @@ env_get() {
 
 PROJECT="${CRON_PROJECT:-$(env_get CRON_PROJECT)}"
 ENVS="${CRON_ENVS:-$(env_get CRON_ENVS)}"
+RETENTION="${CRON_LOG_RETENTION_DAYS:-$(env_get CRON_LOG_RETENTION_DAYS)}"
+RETENTION="${RETENTION:-30}"
 
 LOGFILE="log/$(date +%F).log"
 mkdir -p log
@@ -22,6 +24,16 @@ fi
 
 exec 9>/tmp/sys-inspector.lock
 flock -n 9 || { echo "$(date '+%F %T') already running, skipping" >> "$LOGFILE"; exit 0; }
+
+# Deletes daily logs (YYYY-MM-DD.log) older than RETENTION days; 0 = keep everything
+if [[ "$RETENTION" =~ ^[0-9]+$ ]]; then
+  if [ "$RETENTION" -gt 0 ]; then
+    find log -maxdepth 1 -type f -name '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].log' \
+      -mtime +"$RETENTION" -delete
+  fi
+else
+  echo "$(date '+%F %T') invalid CRON_LOG_RETENTION_DAYS '$RETENTION', logs not cleaned" >> "$LOGFILE"
+fi
 
 rc=0
 for env in $ENVS; do

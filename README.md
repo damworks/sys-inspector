@@ -46,10 +46,12 @@ to run from `.env`:
 ```
 CRON_PROJECT=my_project
 CRON_ENVS="staging production"    # space-separated
+CRON_LOG_RETENTION_DAYS=30         # optional: days to keep daily logs (0 = keep all, default 30)
 ```
 The script finds the repo from its own location, so it works from any clone path without changes. It uses
 `.venv/bin/python` directly, so it doesn't depend on cron's `PATH` or on an activated venv. It appends both stdout
-and stderr to `log/YYYY-MM-DD.log` (gitignored), and a `flock` skips the run if the previous one is still running.
+and stderr to `log/YYYY-MM-DD.log` (gitignored), deletes daily logs older than `CRON_LOG_RETENTION_DAYS`
+(other files in `log/` are left alone), and a `flock` skips the run if the previous one is still running.
 A failing environment doesn't stop the next one. The script's exit code is that of the last failing run (`0` if all
 succeeded, `2` if `CRON_PROJECT`/`CRON_ENVS` are missing).
 

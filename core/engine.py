@@ -7,8 +7,11 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from .checks import FAIL, REGISTRY, Check, CheckResult, Context
-from .config import ConfigError, load_project_config, resolve_checks, resolve_environment
+from .config import (
+    ConfigError, load_project_config, resolve_checks, resolve_environment, resolve_notifications,
+)
 from .db_client import DBClient, DBError
+from .notifier import NtfyNotifier
 from .ssh_client import SSHClient, SSHError
 from .ssh_tunnel import SSHTunnel, TunnelError
 
@@ -34,6 +37,7 @@ class Engine:
         if only:
             specs = [s for s in specs if s.get("type") in only or s.get("name") in only]
         self.checks = [self._build(s) for s in specs]
+        self.notifier = NtfyNotifier.from_config(resolve_notifications(self.config, self.env).get("ntfy"))
 
     @staticmethod
     def _build(spec: dict) -> Check:

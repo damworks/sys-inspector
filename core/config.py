@@ -77,3 +77,17 @@ def resolve_checks(config: dict, env: dict) -> list[dict]:
             "Missing environment variables in checks: " + ", ".join(sorted(missing))
         )
     return checks
+
+
+def resolve_notifications(config: dict, env: dict) -> dict:
+    """Project-level 'notifications', with the environment's own keys overriding per channel."""
+    missing: set[str] = set()
+    project = _interpolate(config.get("notifications") or {}, missing)
+    if missing:
+        raise ConfigError(
+            "Missing environment variables in notifications: " + ", ".join(sorted(missing))
+        )
+    merged = {k: dict(v or {}) for k, v in project.items()}
+    for channel, overrides in (env.get("notifications") or {}).items():
+        merged.setdefault(channel, {}).update(overrides or {})
+    return merged

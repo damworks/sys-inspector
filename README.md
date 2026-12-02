@@ -11,6 +11,8 @@ core/checks.py          check types (extensible registry)
 core/ssh_client.py      Paramiko wrapper (keys, known_hosts, RejectPolicy)
 core/ssh_tunnel.py      SSH port-forwarding to the database
 core/db_client.py       PyMySQL wrapper (read-only session)
+core/results_store.py   optional results database (run history)
+core/notifier.py        optional ntfy notifications
 config/projects/*.yaml  one file per project
 ```
 
@@ -32,37 +34,42 @@ with real values, they are never pushed to the repo.
 To use the plain `python main.py ...` form, activate the virtualenv first in that shell
 (`source .venv/bin/activate`, then `python main.py ...`; `deactivate` when done).
 
-Options: `--only ssh_disk_usage` (check type or name, repeatable), `--format json`, `--config-dir`, `--env-file`.
+Options: `--only ssh_disk_usage` (check type or name, repeatable), `--format json`, `--config-dir`, `--env-file`,
+`--no-save-results`, `--no-notify`.
 Logging goes to stderr (never mixed with the report on stdout/`--format json`): warnings and tracebacks by default,
 `-v/--verbose` adds executed commands and timings, `--log-file PATH` also writes to a file.
 Exit codes: `0` all OK/WARN, `1` at least one FAIL, `2` configuration error (e.g. missing variable).
 
 ## Scheduling with cron
-Cron does not run an interactive shell, so it has no `PATH`/venv activation. Always use absolute paths
-(matching where you actually cloned the repo on that machine), redirect output to a log file, and guard
-against overlapping runs with `flock`.
-
-```bash
-#!/bin/bash
-# run_cron.sh
-set -euo pipefail
-cd /opt/sys-inspector        # adjust to your clone path
-
-LOGFILE="/var/log/sys-inspector/$(date +%F).log"
-mkdir -p "$(dirname "$LOGFILE")"
-
-exec flock -n /tmp/sys-inspector.lock \
-  .venv/bin/python main.py \
-    --project your_project --env production \
-    --env-file /opt/sys-inspector/.env \
-    >> "$LOGFILE" 2>&1
+`run_cron.sh` (in the repo root) runs one project on one or more environments, one after the other. It reads what
+to run from `.env`:
 ```
+CRON_PROJECT=my_project
+CRON_ENVS="staging production"    # space-separated
 ```
-# crontab -e
-0 7 * * * /opt/sys-inspector/run_cron.sh
+The script finds the repo from its own location, so it works from any clone path without changes. It uses
+`.venv/bin/python` directly, so it doesn't depend on cron's `PATH` or on an activated venv. It appends both stdout
+and stderr to `log/YYYY-MM-DD.log` (gitignored), and a `flock` skips the run if the previous one is still running.
+A failing environment doesn't stop the next one. The script's exit code is that of the last failing run (`0` if all
+succeeded, `2` if `CRON_PROJECT`/`CRON_ENVS` are missing).
+
 ```
-`.env` and `config/projects/your_project.yaml` must already exist on that machine (Setup above), and `run_cron.sh`
-needs to be executable (`chmod +x run_cron.sh`).
+# crontab -e  (absolute path to your clone)
+30 9 * * 1-5 /path/to/sys-inspector/run_cron.sh
+```
+Variables set on the command line take precedence over `.env`, e.g. to run only staging without editing `.env`:
+```
+30 9 * * 1-5 CRON_ENVS=staging /path/to/sys-inspector/run_cron.sh
+```
+Run `./run_cron.sh` once by hand and check `log/` before relying on the schedule.
+
+Notes:
+- `.env` and `config/projects/<project>.yaml` must already exist on that machine (Setup above), and `run_cron.sh`
+  must be executable (`chmod +x run_cron.sh`; git keeps the bit).
+- Cron runs in a minimal environment, with no `ssh-agent`. Put the SSH key passphrases in `.env`
+  (`*_SSH_KEY_PASSPHRASE`) or use keys without a passphrase.
+- Cron does not catch up on missed runs. If the machine is off or suspended at the scheduled time, that run is
+  skipped. On a laptop, use a systemd user timer with `Persistent=true` if missed runs should run at next boot.
 
 ## Docker
 ```bash
@@ -138,6 +145,28 @@ FROM inspection_runs r
 JOIN inspection_results res ON res.run_id = r.id
 ORDER BY r.started_at DESC, res.id;
 ```
+
+## Notifications (ntfy)
+At the end of a run a summary can be sent to [ntfy](https://ntfy.sh): title `project / environment: STATUS`, the
+OK/WARN/FAIL counts and one line per non-OK check. Priority and tag follow the overall status (FAIL = high).
+It is opt-in per project, in `config/projects/<project>.yaml`:
+```yaml
+notifications:
+  ntfy:
+    enabled: true
+    topic: ${MY_PROJECT_NTFY_TOPIC}
+    min_status: WARN     # send when the run is at least: OK (always) | WARN | FAIL
+```
+An environment can override any of these keys with its own `notifications.ntfy` block (e.g. `min_status: FAIL`
+only for staging). Server and token come from `.env` (`NTFY_URL`, default `https://ntfy.sh`, and `NTFY_TOKEN`,
+optional, for protected topics or a self-hosted server), and can also be set per project with `server` / `token`.
+
+Use **one topic per project** and subscribe to it from the ntfy app (web, Android, iOS): the topic is created on the
+first message, nothing to register. On `ntfy.sh` topics are public, anyone who knows the name can read them, so
+use a hard-to-guess suffix (e.g. `my_project-sysinsp-<16 random chars>`) and keep it in `.env`.
+
+Pass `--no-notify` to skip it for a single run. Like the results database, a failure to send never changes the exit
+code: a `Warning: could not send notification: ...` line is printed to stderr (so it ends up in the cron log).
 
 ## Available checks
 | type | main parameters |

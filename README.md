@@ -38,31 +38,35 @@ Logging goes to stderr (never mixed with the report on stdout/`--format json`): 
 Exit codes: `0` all OK/WARN, `1` at least one FAIL, `2` configuration error (e.g. missing variable).
 
 ## Scheduling with cron
-Cron does not run an interactive shell, so it has no `PATH`/venv activation. Always use absolute paths
-(matching where you actually cloned the repo on that machine), redirect output to a log file, and guard
-against overlapping runs with `flock`.
-
-```bash
-#!/bin/bash
-# run_cron.sh
-set -euo pipefail
-cd /opt/sys-inspector        # adjust to your clone path
-
-LOGFILE="/var/log/sys-inspector/$(date +%F).log"
-mkdir -p "$(dirname "$LOGFILE")"
-
-exec flock -n /tmp/sys-inspector.lock \
-  .venv/bin/python main.py \
-    --project your_project --env production \
-    --env-file /opt/sys-inspector/.env \
-    >> "$LOGFILE" 2>&1
+`run_cron.sh` (in the repo root) runs one project on one or more environments, one after the other. It reads what
+to run from `.env`:
 ```
+CRON_PROJECT=my_project
+CRON_ENVS="staging production"    # space-separated
 ```
-# crontab -e
-0 7 * * * /opt/sys-inspector/run_cron.sh
+The script finds the repo from its own location, so it works from any clone path without changes. It uses
+`.venv/bin/python` directly, so it doesn't depend on cron's `PATH` or on an activated venv. It appends both stdout
+and stderr to `log/YYYY-MM-DD.log` (gitignored), and a `flock` skips the run if the previous one is still running.
+A failing environment doesn't stop the next one. The script's exit code is that of the last failing run (`0` if all
+succeeded, `2` if `CRON_PROJECT`/`CRON_ENVS` are missing).
+
 ```
-`.env` and `config/projects/your_project.yaml` must already exist on that machine (Setup above), and `run_cron.sh`
-needs to be executable (`chmod +x run_cron.sh`).
+# crontab -e  (absolute path to your clone)
+30 9 * * 1-5 /path/to/sys-inspector/run_cron.sh
+```
+Variables set on the command line take precedence over `.env`, e.g. to run only staging without editing `.env`:
+```
+30 9 * * 1-5 CRON_ENVS=staging /path/to/sys-inspector/run_cron.sh
+```
+Run `./run_cron.sh` once by hand and check `log/` before relying on the schedule.
+
+Notes:
+- `.env` and `config/projects/<project>.yaml` must already exist on that machine (Setup above), and `run_cron.sh`
+  must be executable (`chmod +x run_cron.sh`; git keeps the bit).
+- Cron runs in a minimal environment, with no `ssh-agent`. Put the SSH key passphrases in `.env`
+  (`*_SSH_KEY_PASSPHRASE`) or use keys without a passphrase.
+- Cron does not catch up on missed runs. If the machine is off or suspended at the scheduled time, that run is
+  skipped. On a laptop, use a systemd user timer with `Persistent=true` if missed runs should run at next boot.
 
 ## Docker
 ```bash

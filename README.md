@@ -93,6 +93,18 @@ empty/unset to disable it (nothing is saved, no connection is attempted). Pass `
 a single run regardless of configuration. Schema is created automatically on first connection. Saving failures never
 change the check exit code: a warning is printed to stderr and the process still exits based on check results only.
 
+Timestamps (`started_at`, `finished_at`) are stored in **UTC**. Tools like phpMyAdmin display them as-is,
+so the values will appear offset from local time (e.g. −1 h for `Europe/Rome` in winter).
+To read them in local time:
+```sql
+SELECT id, project, environment, overall_status,
+       CONVERT_TZ(started_at,  '+00:00', '+01:00') AS started_at_local,
+       CONVERT_TZ(finished_at, '+00:00', '+01:00') AS finished_at_local
+FROM inspection_runs
+ORDER BY started_at DESC;
+```
+When building a dashboard, convert UTC to the user's local timezone in the presentation layer.
+
 To run the database locally via Docker:
 ```bash
 docker compose up -d results-db

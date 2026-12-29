@@ -89,7 +89,7 @@ def main(argv=None) -> int:
                 print(f"Warning: could not save results: {exc}", file=sys.stderr)
     if engine.notifier and not args.no_notify:
         try:
-            if engine.notifier.send(args.project, args.env, results):
+            if engine.notifier.send(args.project, args.env, results, started_at):
                 print(f"Notification sent to ntfy topic '{engine.notifier.topic}'", file=sys.stderr)
         except NotifyError as exc:
             print(f"Warning: could not send notification: {exc}", file=sys.stderr)

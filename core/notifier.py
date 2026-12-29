@@ -9,6 +9,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 
 from .checks import FAIL, OK, WARN, CheckResult
 from .config import ConfigError
@@ -54,14 +55,17 @@ class NtfyNotifier:
             min_status=min_status,
         )
 
-    def send(self, project: str, environment: str, results: list[CheckResult]) -> bool:
+    def send(self, project: str, environment: str, results: list[CheckResult],
+             started_at: datetime | None = None) -> bool:
         """Publishes the summary if the overall status reaches min_status. Returns True if sent."""
         counts = {s: sum(r.status == s for r in results) for s in (OK, WARN, FAIL)}
         overall = FAIL if counts[FAIL] else WARN if counts[WARN] else OK
         if _RANK[overall] < _RANK[self.min_status]:
             return False
 
-        lines = [f"{counts[OK]} OK, {counts[WARN]} WARN, {counts[FAIL]} FAIL"]
+        ts = started_at or datetime.now(timezone.utc)
+        ts_label = ts.strftime("%Y-%m-%d %H:%M UTC")
+        lines = [f"Run: {ts_label}", f"{counts[OK]} OK, {counts[WARN]} WARN, {counts[FAIL]} FAIL"]
         lines += [f"{ICONS[r.status]} {r.name}: {r.summary}" for r in results if r.status != OK]
         message = "\n".join(lines)
         if len(message.encode("utf-8")) > _MAX_MESSAGE:
